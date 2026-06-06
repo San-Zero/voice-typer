@@ -1,0 +1,38 @@
+# === Python ===
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+*.egg
+dist/
+build/
+*.whl
+
+# === Virtual Environment ===
+.venv/
+
+# === IDE / Editor ===
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# === OS Files ===
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# === Whisper Models (large binary) ===
+models/
+!models/.gitkeep
+
+# === UV Lock ===
+# uv.lock is committed for reproducibility
+
+# === Logs ===
+*.log
+logs/
+
+# === Gemini ===
+.gemini/

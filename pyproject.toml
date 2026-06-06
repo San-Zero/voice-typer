@@ -1,0 +1,34 @@
+[project]
+name = "voice-typer"
+version = "0.1.0"
+description = "Background hotkey-triggered voice-to-text app"
+requires-python = ">=3.12"
+
+dependencies = [
+    "faster-whisper>=1.2.1",
+    "numpy>=2.4.6",
+    "pillow>=12.2.0",
+    "pynput>=1.8.2",
+    "pyperclip>=1.11.0",
+    "pystray>=0.19.5",
+    "sounddevice>=0.5.5",
+]
+
+[project.optional-dependencies]
+gpu = [
+    "nvidia-cublas-cu12>=12.9.2.10",
+    "nvidia-cudnn-cu12>=9.23.0.39",
+]
+dev = [
+    "pyinstaller>=6.0",
+]
+
+[project.scripts]
+voice-typer = "voice_typer.main:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/voice_typer"]
