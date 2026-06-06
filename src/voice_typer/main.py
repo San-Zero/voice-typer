@@ -21,7 +21,7 @@ _KEY_RELEASE_GRACE_SECONDS = 0.15
 class VoiceTyperApp:
     """Orchestrates recorder → transcriber → paste, driven by a hotkey."""
 
-    def __init__(self, config: AppConfig):
+    def __init__(self, config: AppConfig) -> None:
         self._config = config
         self._output_mode = config.output.mode
         self._recorder = AudioRecorder(sample_rate=config.audio.sample_rate)
@@ -30,7 +30,7 @@ class VoiceTyperApp:
             language=config.transcription.language,
             device=config.transcription.device,
         )
-        self._listener: HotkeyListener | None = None
+        self._listener: HotkeyListener
 
     def run(self) -> None:
         """Start the hotkey listener and tray icon (blocks on main thread)."""
@@ -104,7 +104,10 @@ def _configure_logging() -> None:
 
     log_path = _resolve_log_path()
     file_handler = logging.handlers.RotatingFileHandler(
-        log_path, maxBytes=2 * 1024 * 1024, backupCount=1, encoding="utf-8",
+        log_path,
+        maxBytes=2 * 1024 * 1024,
+        backupCount=1,
+        encoding="utf-8",
     )
     file_handler.setFormatter(logging.Formatter(log_format, datefmt=date_format))
     root_logger.addHandler(file_handler)

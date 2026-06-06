@@ -21,7 +21,7 @@ class AudioRecorder:
     almost instantly — critical for responsive hotkey handling.
     """
 
-    def __init__(self, sample_rate: int = 16000):
+    def __init__(self, sample_rate: int = 16000) -> None:
         self._sample_rate = sample_rate
         self._buffer: queue.Queue[np.ndarray] = queue.Queue()
         self._is_recording = False
@@ -58,7 +58,9 @@ class AudioRecorder:
         self._is_recording = False
 
         audio = self._collect_chunks()
-        logger.info("Recording stopped — %.2f s captured", len(audio) / self._sample_rate)
+        logger.info(
+            "Recording stopped — %.2f s captured", len(audio) / self._sample_rate
+        )
         return audio
 
     def close(self) -> None:
@@ -82,7 +84,7 @@ class AudioRecorder:
         except sd.PortAudioError as exc:
             raise AudioDeviceError(f"Cannot open audio device: {exc}") from exc
 
-    def _on_audio_chunk(self, indata, frames, time_info, status):
+    def _on_audio_chunk(self, indata, frames, time_info, status) -> None:
         """Sounddevice callback — keep minimal to avoid audio dropout."""
         if status:
             logger.warning("Audio status: %s", status)

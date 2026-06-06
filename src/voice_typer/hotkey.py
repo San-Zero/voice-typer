@@ -69,7 +69,7 @@ class HotkeyListener:
         combination: str,
         on_activate: Callable[[], Any],
         on_deactivate: Callable[[], Any],
-    ):
+    ) -> None:
         self._target_keys = parse_combination(combination)
         self._on_activate = on_activate
         self._on_deactivate = on_deactivate
@@ -106,13 +106,18 @@ class HotkeyListener:
 
     # -- internal event handlers --
 
-    def _handle_press(self, key: Key | KeyCode) -> None:
+    def _handle_press(self, key: Key | KeyCode | None) -> None:
         if self._suppressed:
+            return
+
+        if key is None:
             return
 
         normalised = _normalise_key(key)
         self._pressed.add(normalised)
-        logger.debug("KEY DOWN: raw=%s  norm=%s  pressed=%s", key, normalised, self._pressed)
+        logger.debug(
+            "KEY DOWN: raw=%s  norm=%s  pressed=%s", key, normalised, self._pressed
+        )
 
         if self._is_active:
             return
@@ -122,13 +127,18 @@ class HotkeyListener:
             logger.info("Hotkey activated")
             self._safe_call(self._on_activate)
 
-    def _handle_release(self, key: Key | KeyCode) -> None:
+    def _handle_release(self, key: Key | KeyCode | None) -> None:
         if self._suppressed:
+            return
+
+        if key is None:
             return
 
         normalised = _normalise_key(key)
         self._pressed.discard(normalised)
-        logger.debug("KEY UP:   raw=%s  norm=%s  pressed=%s", key, normalised, self._pressed)
+        logger.debug(
+            "KEY UP:   raw=%s  norm=%s  pressed=%s", key, normalised, self._pressed
+        )
 
         if not self._is_active:
             return

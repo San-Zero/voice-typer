@@ -20,14 +20,16 @@ class Transcriber:
         model_size: str = "base",
         language: str = "zh",
         device: str = "auto",
-    ):
+    ) -> None:
         self._language = language
         resolved_device = self._resolve_device(device)
         compute_type = "float16" if resolved_device == "cuda" else "int8"
 
         logger.info(
             "Loading Whisper model (size=%s, device=%s, compute=%s) …",
-            model_size, resolved_device, compute_type,
+            model_size,
+            resolved_device,
+            compute_type,
         )
         self._model = WhisperModel(
             model_size,
@@ -51,14 +53,15 @@ class Transcriber:
         text = "".join(segment.text for segment in segments).strip()
         logger.info(
             "Transcribed [%s, %.0f%% confidence]: %s",
-            info.language, info.language_probability * 100, text,
+            info.language,
+            info.language_probability * 100,
+            text,
         )
         return text
 
     def close(self) -> None:
         """Release the Whisper model and free memory."""
         del self._model
-        self._model = None
         logger.info("Whisper model released")
 
     @staticmethod
@@ -67,7 +70,8 @@ class Transcriber:
         if device != "auto":
             return device
         try:
-            import torch  # noqa: WPS433
+            import torch
+
             return "cuda" if torch.cuda.is_available() else "cpu"
         except ImportError:
             return "cpu"
