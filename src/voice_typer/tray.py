@@ -13,25 +13,55 @@ _COLOR_READY = "#4CAF50"
 _COLOR_BACKGROUND = "#263238"
 
 
-def create_tray(on_quit: Callable[[], None]) -> Icon:
-    """Build the system-tray icon with a simple Ready / Quit menu."""
+def create_tray(
+    on_quit: Callable[[], None],
+    on_polish_toggle: Callable[[bool], None] | None = None,
+    polish_enabled: bool = False,
+) -> Icon:
+    """Build the system-tray icon.
+
+    Args:
+        on_quit: Called when the user selects Quit.
+        on_polish_toggle: If provided, an "AI Polish" toggle is added to the
+            menu. Called with the *new* enabled state on each click.
+        polish_enabled: Initial state of the AI Polish toggle.
+    """
 
     def handle_quit(icon: Icon, _item: MenuItem) -> None:
         logger.info("Quit requested from tray")
         icon.stop()
         on_quit()
 
-    menu = Menu(
+    items: list[MenuItem] = [
         MenuItem("Voice Typer — Ready", lambda _i, _it: None, enabled=False),
         Menu.SEPARATOR,
-        MenuItem("Quit", handle_quit),
-    )
+    ]
+
+    if on_polish_toggle is not None:
+        state = [polish_enabled]  # mutable cell
+
+        def handle_toggle(icon: Icon, _item: MenuItem) -> None:
+            state[0] = not state[0]
+            logger.info("AI Polish toggled: %s", state[0])
+            on_polish_toggle(state[0])
+            icon.update_menu()
+
+        items.append(
+            MenuItem(
+                "✨ AI Polish",
+                handle_toggle,
+                checked=lambda _item: state[0],
+            )
+        )
+        items.append(Menu.SEPARATOR)
+
+    items.append(MenuItem("Quit", handle_quit))
 
     return Icon(
         name="voice-typer",
         icon=_generate_icon_image(),
         title="Voice Typer",
-        menu=menu,
+        menu=Menu(*items),
     )
 
 

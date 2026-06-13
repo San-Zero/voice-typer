@@ -57,7 +57,53 @@ sample_rate = 16000
 #   "paste"     — 複製到剪貼簿並自動模擬 Ctrl+V 貼上（預設）
 #   "clipboard" — 僅複製到剪貼簿，不模擬按鍵
 mode = "paste"
+
+[ai_polish]
+# AI 文字整理功能
+# enabled = true 時，原本的 hotkey 也會自動走 AI 整理流程
+enabled = false
+
+# 專用 AI 整理 hotkey（不受 enabled 影響，按下永遠走 AI 整理）
+hotkey = "ctrl+win+b"
+
+# LLM Provider："gemini" 或 "openai"
+provider = "gemini"
+
+# API Key（留空則讀環境變數 GEMINI_API_KEY / OPENAI_API_KEY）
+api_key = ""
+
+# 模型名稱
+# Gemini 範例: "gemini-2.0-flash", "gemini-2.5-pro"
+# OpenAI  範例: "gpt-4o-mini", "gpt-4o"
+model = "gemini-2.0-flash"
+
+# OpenAI compatible endpoint（留空則使用 OpenAI 官方 API）
+base_url = ""
+
+# AI 整理的 System Prompt（可自訂）
+system_prompt = '''
+你是文字整理助理。
+將以下語音辨識結果整理成乾淨的書面文字：
+加上正確標點符號、去除語助詞（那個、就是說、嗯）、修正明顯錯別字。
+只輸出整理後的文字，不加任何說明。
+'''
 """
+
+
+@dataclass(frozen=True)
+class AiPolishConfig:
+    enabled: bool = False
+    hotkey: str = "ctrl+win+b"
+    provider: str = "gemini"
+    api_key: str = ""
+    model: str = "gemini-2.0-flash"
+    base_url: str = ""
+    system_prompt: str = (
+        "你是文字整理助理。\n"
+        "將以下語音辨識結果整理成乾淨的書面文字：\n"
+        "加上正確標點符號、去除語助詞（那個、就是說、嗯）、修正明顯錯別字。\n"
+        "只輸出整理後的文字，不加任何說明。"
+    )
 
 
 @dataclass(frozen=True)
@@ -87,8 +133,7 @@ class OutputConfig:
     def __post_init__(self) -> None:
         if self.mode not in _VALID_OUTPUT_MODES:
             raise ValueError(
-                f"Invalid output mode {self.mode!r}, "
-                f"expected one of {sorted(_VALID_OUTPUT_MODES)}"
+                f"Invalid output mode {self.mode!r}, expected one of {sorted(_VALID_OUTPUT_MODES)}"
             )
 
 
@@ -98,6 +143,7 @@ class AppConfig:
     transcription: TranscriptionConfig = field(default_factory=TranscriptionConfig)
     audio: AudioConfig = field(default_factory=AudioConfig)
     output: OutputConfig = field(default_factory=OutputConfig)
+    ai_polish: AiPolishConfig = field(default_factory=AiPolishConfig)
 
 
 def load_config(config_path: Path | None = None) -> AppConfig:
@@ -144,6 +190,7 @@ def _parse_raw(raw: dict) -> AppConfig:
     transcription_raw = raw.get("transcription", {})
     audio_raw = raw.get("audio", {})
     output_raw = raw.get("output", {})
+    ai_polish_raw = raw.get("ai_polish", {})
 
     return AppConfig(
         hotkey=HotkeyConfig(
@@ -159,5 +206,17 @@ def _parse_raw(raw: dict) -> AppConfig:
         ),
         output=OutputConfig(
             mode=output_raw.get("mode", "paste"),
+        ),
+        ai_polish=AiPolishConfig(
+            enabled=ai_polish_raw.get("enabled", False),
+            hotkey=ai_polish_raw.get("hotkey", "ctrl+win+b"),
+            provider=ai_polish_raw.get("provider", "gemini"),
+            api_key=ai_polish_raw.get("api_key", ""),
+            model=ai_polish_raw.get("model", "gemini-2.0-flash"),
+            base_url=ai_polish_raw.get("base_url", ""),
+            system_prompt=ai_polish_raw.get(
+                "system_prompt",
+                AiPolishConfig.system_prompt,
+            ),
         ),
     )

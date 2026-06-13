@@ -70,6 +70,7 @@ class Transcriber:
         if device != "auto":
             return device
         try:
+            # pyrefly: ignore [missing-import]
             import torch
 
             return "cuda" if torch.cuda.is_available() else "cpu"

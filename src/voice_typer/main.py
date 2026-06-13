@@ -8,8 +8,9 @@ from pathlib import Path
 
 from voice_typer.audio import AudioDeviceError, AudioRecorder
 from voice_typer.config import AppConfig, load_config
-from voice_typer.hotkey import HotkeyListener
+from voice_typer.hotkey import MultiHotkeyListener
 from voice_typer.output import deliver_text
+from voice_typer.polisher import TextPolisher
 from voice_typer.transcriber import Transcriber
 from voice_typer.tray import create_tray
 
@@ -19,7 +20,7 @@ _KEY_RELEASE_GRACE_SECONDS = 0.15
 
 
 class VoiceTyperApp:
-    """Orchestrates recorder → transcriber → paste, driven by a hotkey."""
+    """Orchestrates recorder → transcriber → (optional polish) → paste."""
 
     def __init__(self, config: AppConfig) -> None:
         self._config = config
@@ -30,21 +31,38 @@ class VoiceTyperApp:
             language=config.transcription.language,
             device=config.transcription.device,
         )
-        self._listener: HotkeyListener
+        self._polisher = self._build_polisher(config)
+        self._polish_enabled = config.ai_polish.enabled
+        self._listener: MultiHotkeyListener
 
     def run(self) -> None:
         """Start the hotkey listener and tray icon (blocks on main thread)."""
-        self._listener = HotkeyListener(
+        self._listener = MultiHotkeyListener()
+        self._listener.register(
             combination=self._config.hotkey.combination,
             on_activate=self._start_recording,
             on_deactivate=self._stop_and_transcribe,
         )
+
+        ai_cfg = self._config.ai_polish
+        if self._polisher and ai_cfg.hotkey:
+            self._listener.register(
+                combination=ai_cfg.hotkey,
+                on_activate=self._start_recording,
+                on_deactivate=self._stop_transcribe_and_polish,
+            )
+
         self._listener.start()
 
-        tray = create_tray(on_quit=self._shutdown)
+        tray = create_tray(
+            on_quit=self._shutdown,
+            on_polish_toggle=self._on_polish_toggle if self._polisher else None,
+            polish_enabled=self._polish_enabled,
+        )
         logger.info(
-            "Voice Typer running — hold [%s] to record",
+            "Voice Typer running — hold [%s] to record, [%s] for AI polish",
             self._config.hotkey.combination,
+            ai_cfg.hotkey if self._polisher else "—",
         )
         tray.run()  # blocks until tray.stop()
 
@@ -57,15 +75,38 @@ class VoiceTyperApp:
             logger.exception("Microphone unavailable")
 
     def _stop_and_transcribe(self) -> None:
+        text = self._capture_text()
+        if not text:
+            return
+        if self._polish_enabled and self._polisher:
+            text = self._polisher.polish(text)
+        self._deliver(text)
+
+    def _stop_transcribe_and_polish(self) -> None:
+        """Always polish — ignores the tray toggle state."""
+        text = self._capture_text()
+        if not text:
+            return
+        if self._polisher:
+            text = self._polisher.polish(text)
+        self._deliver(text)
+
+    # -- tray callback --
+
+    def _on_polish_toggle(self, enabled: bool) -> None:
+        self._polish_enabled = enabled
+        logger.info("AI Polish %s", "enabled" if enabled else "disabled")
+
+    # -- helpers --
+
+    def _capture_text(self) -> str:
         audio = self._recorder.stop()
         if audio.size == 0:
             logger.warning("No audio captured")
-            return
+            return ""
+        return self._transcriber.transcribe(audio)
 
-        text = self._transcriber.transcribe(audio)
-        if not text:
-            return
-
+    def _deliver(self, text: str) -> None:
         if self._output_mode == "clipboard":
             deliver_text(text, mode="clipboard")
             return
@@ -88,7 +129,24 @@ class VoiceTyperApp:
             self._listener.stop()
         self._recorder.close()
         self._transcriber.close()
+        if self._polisher:
+            self._polisher.close()
         logger.info("All resources released")
+
+    @staticmethod
+    def _build_polisher(config: AppConfig) -> TextPolisher | None:
+        """Return a TextPolisher only when AI polish is configured."""
+        ai_cfg = config.ai_polish
+        if not ai_cfg.provider:
+            return None
+        try:
+            return TextPolisher(ai_cfg)
+        except RuntimeError:
+            logger.warning(
+                "AI polish SDK not available — feature disabled. "
+                "Install with: uv pip install -e '.[ai]'"
+            )
+            return None
 
 
 def _configure_logging() -> None:
@@ -131,11 +189,12 @@ def main() -> None:
 
     config = load_config()
     logger.info(
-        "Config: hotkey=%s  model=%s  lang=%s  output=%s",
+        "Config: hotkey=%s  model=%s  lang=%s  output=%s  ai_polish=%s",
         config.hotkey.combination,
         config.transcription.model,
         config.transcription.language,
         config.output.mode,
+        config.ai_polish.provider if config.ai_polish.provider else "disabled",
     )
 
     app = VoiceTyperApp(config)

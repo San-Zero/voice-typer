@@ -2,11 +2,24 @@
 
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from typing import Any
 
 from pynput.keyboard import Key, KeyCode, Listener
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class ComboHandler:
+    """Tracks press/release state for one key combination."""
+
+    target_keys: set[Key | KeyCode]
+    on_activate: Callable[[], Any]
+    on_deactivate: Callable[[], Any]
+    pressed: set[Key | KeyCode] = field(default_factory=set)
+    is_active: bool = False
+
 
 # Maps human-readable modifier names to pynput Key objects.
 _MODIFIER_MAP: dict[str, Key] = {
@@ -115,9 +128,7 @@ class HotkeyListener:
 
         normalised = _normalise_key(key)
         self._pressed.add(normalised)
-        logger.debug(
-            "KEY DOWN: raw=%s  norm=%s  pressed=%s", key, normalised, self._pressed
-        )
+        logger.debug("KEY DOWN: raw=%s  norm=%s  pressed=%s", key, normalised, self._pressed)
 
         if self._is_active:
             return
@@ -133,12 +144,9 @@ class HotkeyListener:
 
         if key is None:
             return
-
         normalised = _normalise_key(key)
         self._pressed.discard(normalised)
-        logger.debug(
-            "KEY UP:   raw=%s  norm=%s  pressed=%s", key, normalised, self._pressed
-        )
+        logger.debug("KEY UP:   raw=%s  norm=%s  pressed=%s", key, normalised, self._pressed)
 
         if not self._is_active:
             return
@@ -154,3 +162,99 @@ class HotkeyListener:
             callback()
         except Exception:
             logger.exception("Error in hotkey callback")
+
+
+class MultiHotkeyListener:
+    """Manages multiple key combinations through a single pynput Listener.
+
+    Prefer this over running two separate HotkeyListeners, which can
+    conflict at the OS level on Windows.
+    """
+
+    def __init__(self) -> None:
+        self._handlers: list[ComboHandler] = []
+        self._suppressed = False
+        self._listener: Listener | None = None
+
+    def register(
+        self,
+        combination: str,
+        on_activate: Callable[[], Any],
+        on_deactivate: Callable[[], Any],
+    ) -> None:
+        """Register a new key combination before calling start()."""
+        handler = ComboHandler(
+            target_keys=parse_combination(combination),
+            on_activate=on_activate,
+            on_deactivate=on_deactivate,
+        )
+        self._handlers.append(handler)
+
+    def start(self) -> None:
+        """Start listening in a daemon thread."""
+        self._listener = Listener(
+            on_press=self._handle_press,
+            on_release=self._handle_release,
+            daemon=True,
+        )
+        self._listener.start()
+        combos = [str(h.target_keys) for h in self._handlers]
+        logger.info("MultiHotkeyListener started — watching %s", combos)
+
+    def stop(self) -> None:
+        """Stop the listener thread."""
+        if self._listener:
+            self._listener.stop()
+            self._listener = None
+        logger.info("MultiHotkeyListener stopped")
+
+    @property
+    def suppressed(self) -> bool:
+        return self._suppressed
+
+    @suppressed.setter
+    def suppressed(self, value: bool) -> None:
+        self._suppressed = value
+
+    # -- internal --
+
+    def _handle_press(self, key: Key | KeyCode | None) -> None:
+        if self._suppressed or key is None:
+            return
+        normalised = _normalise_key(key)
+        for handler in self._handlers:
+            self._update_on_press(handler, normalised)
+
+    def _handle_release(self, key: Key | KeyCode | None) -> None:
+        if self._suppressed or key is None:
+            return
+        normalised = _normalise_key(key)
+        for handler in self._handlers:
+            self._update_on_release(handler, normalised)
+
+    @staticmethod
+    def _update_on_press(handler: ComboHandler, key: Key | KeyCode) -> None:
+        handler.pressed.add(key)
+        if handler.is_active:
+            return
+        if handler.target_keys.issubset(handler.pressed):
+            handler.is_active = True
+            logger.info("Combo activated: %s", handler.target_keys)
+            _safe_call(handler.on_activate)
+
+    @staticmethod
+    def _update_on_release(handler: ComboHandler, key: Key | KeyCode) -> None:
+        handler.pressed.discard(key)
+        if not handler.is_active:
+            return
+        if not handler.target_keys.issubset(handler.pressed):
+            handler.is_active = False
+            logger.info("Combo deactivated: %s", handler.target_keys)
+            _safe_call(handler.on_deactivate)
+
+
+def _safe_call(callback: Callable[[], Any]) -> None:
+    try:
+        callback()
+    except Exception:
+        logger.exception("Error in hotkey callback")

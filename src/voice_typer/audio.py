@@ -58,9 +58,7 @@ class AudioRecorder:
         self._is_recording = False
 
         audio = self._collect_chunks()
-        logger.info(
-            "Recording stopped — %.2f s captured", len(audio) / self._sample_rate
-        )
+        logger.info("Recording stopped — %.2f s captured", len(audio) / self._sample_rate)
         return audio
 
     def close(self) -> None:
